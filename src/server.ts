@@ -1,14 +1,17 @@
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { createPool } from './db/pool.js';
+import { startHoldSweeper } from './jobs/expire-holds.js';
 
 const config = loadConfig();
 const pool = createPool(config.DATABASE_URL, config.DB_POOL_MAX);
 const app = await buildApp({ config, pool });
+const sweeper = startHoldSweeper({ pool, intervalMs: config.HOLD_SWEEP_INTERVAL_MS, log: app.log });
 
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');
   try {
+    await sweeper.stop();
     await app.close();
     await pool.end();
     process.exit(0);

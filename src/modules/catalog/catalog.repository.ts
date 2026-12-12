@@ -16,7 +16,7 @@ export interface TierAvailabilityRow {
   available: number;
 }
 
-export const catalogRepo = {
+export const catalogRepository = {
   async listEvents(pool: Pool): Promise<EventRow[]> {
     const { rows } = await pool.query<EventRow>(
       `SELECT id, name, venue, starts_at FROM events ORDER BY starts_at`,

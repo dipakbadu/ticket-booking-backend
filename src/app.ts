@@ -11,13 +11,16 @@ import type { Pool } from './db/pool.js';
 import { AppError, type ErrorBody } from './lib/errors.js';
 import { healthRoutes } from './modules/health.routes.js';
 import { catalogRoutes } from './modules/catalog/catalog.routes.js';
+import { bookingsRoutes } from './modules/bookings/bookings.routes.js';
+import { MockPaymentGateway, type PaymentGateway } from './modules/bookings/payment.js';
 
 export interface AppDeps {
   config: Config;
   pool: Pool;
+  payment?: PaymentGateway;
 }
 
-export async function buildApp({ config, pool }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ config, pool, payment }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger:
       config.NODE_ENV === 'development'
@@ -32,6 +35,7 @@ export async function buildApp({ config, pool }: AppDeps): Promise<FastifyInstan
   await app.register(cors, {
     origin: config.CORS_ORIGIN.split(',').map((o) => o.trim()),
     allowedHeaders: ['Content-Type', 'Idempotency-Key', 'X-User-Id', 'X-Request-Id'],
+    exposedHeaders: ['Idempotent-Replayed'],
   });
 
   app.setErrorHandler((err, req, reply) => {
@@ -57,6 +61,14 @@ export async function buildApp({ config, pool }: AppDeps): Promise<FastifyInstan
 
   await app.register(healthRoutes, { pool });
   await app.register(catalogRoutes, { prefix: '/api/v1', pool });
+  await app.register(bookingsRoutes, {
+    prefix: '/api/v1',
+    pool,
+    holdTtlSeconds: config.HOLD_TTL_SECONDS,
+    payment:
+      payment ??
+      new MockPaymentGateway({ latencyMs: config.PAYMENT_LATENCY_MS, failureRate: config.PAYMENT_FAILURE_RATE }),
+  });
 
   return app;
 }
